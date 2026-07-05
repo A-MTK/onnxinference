@@ -1,0 +1,28 @@
+name: build-deb
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm      # native arm64
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the standalone onnxinference .deb
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          case "$VER" in v*|"$GITHUB_REF_NAME") VER="$(date +%Y%m%d)";; esac
+          chmod +x build-deb.sh
+          ./build-deb.sh "$VER"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: onnxinference-deb
+          path: "*.deb"
+          if-no-files-found: error
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: "*.deb"
