@@ -10,12 +10,12 @@ jobs:
     runs-on: ubuntu-24.04-arm      # native arm64
     steps:
       - uses: actions/checkout@v4
-      - name: Build the standalone onnxinference .deb
+      - name: Build the standalone onnxinference .deb (debian:sid, native 1.28)
         run: |
           VER="${GITHUB_REF_NAME#v}"
           case "$VER" in v*|"$GITHUB_REF_NAME") VER="$(date +%Y%m%d)";; esac
-          chmod +x build-deb.sh
-          ./build-deb.sh "$VER"
+          docker run --rm -v "$PWD:/w" -w /w debian:sid bash -c \
+            "apt-get update -qq && apt-get install -y --no-install-recommends dpkg-dev ca-certificates && ./build-deb.sh $VER"
       - uses: actions/upload-artifact@v4
         with:
           name: onnxinference-deb
