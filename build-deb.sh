@@ -19,6 +19,27 @@ test -f "extract/${GSTDIR}/libgstonnx.so" || { echo "libgstonnx.so not in the pa
 mkdir -p "pkg/${GSTDIR}" pkg/DEBIAN
 cp "extract/${GSTDIR}/libgstonnx.so" "pkg/${GSTDIR}/"
 
+# The Depends are plugins-bad's own entries for the libraries this plugin links -- never
+# written here by hand: sid moves on (onnxruntime 1.23 -> 1.32 removed libonnxruntime1.23
+# from the archive, and a hard-coded "libonnxruntime1.23" made every image build fail).
+PARENT_DEPS="$(dpkg-deb -f "$DEB" Depends | tr ',' '\n' | sed 's/^ *//')"
+dep() {   # the parent's entry for package name $1 (regex), exactly one
+    local got
+    got="$(printf '%s\n' "$PARENT_DEPS" | grep -E "^($1)( |$)" || true)"
+    [ "$(printf '%s' "$got" | grep -c .)" = 1 ] || { echo "plugins-bad Depends: no single $1 entry: '$got'"; exit 1; }
+    printf '%s' "$got"
+}
+DEPS="$(dep 'libgstreamer1\.0-0'), $(dep 'libgstreamer-plugins-base1\.0-0'), $(dep 'libgstreamer-plugins-bad1\.0-0'), $(dep 'libonnxruntime[0-9.]+')"
+# the onnxruntime package must be the one whose library the plugin links (its soname)
+SONAME="$(objdump -p "pkg/${GSTDIR}/libgstonnx.so" | awk '/NEEDED/ && /libonnxruntime/ {print $2}')"
+ORT="$(dep 'libonnxruntime[0-9.]+' | cut -d' ' -f1)"
+test -n "$SONAME" || { echo "libgstonnx.so links no libonnxruntime"; exit 1; }
+case "$SONAME" in
+    libonnxruntime.so.${ORT#libonnxruntime}*) ;;
+    *) echo "plugin links $SONAME but plugins-bad depends on $ORT"; exit 1;;
+esac
+echo "== Depends: $DEPS (plugin links $SONAME)"
+
 cat > pkg/DEBIAN/control <<CTRL
 Package: gstreamer1.0-onnxinference
 Version: ${VER}
@@ -26,7 +47,7 @@ Architecture: ${ARCH}
 Maintainer: A-MTK <noreply@example.com>
 Section: libs
 Priority: optional
-Depends: libgstreamer1.0-0 (>= 1.28), libgstreamer-plugins-base1.0-0 (>= 1.28), libgstreamer-plugins-bad1.0-0 (>= 1.28), libonnxruntime1.23
+Depends: ${DEPS}
 Description: Standalone GStreamer onnxinference element
  The onnx plugin (libgstonnx.so) extracted from gstreamer1.0-plugins-bad, so installing
  it pulls only the GStreamer core/base/bad libraries + ONNX Runtime, not the full
