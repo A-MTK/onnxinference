@@ -29,7 +29,11 @@ dep() {   # the parent's entry for package name $1 (regex), exactly one
     [ "$(printf '%s' "$got" | grep -c .)" = 1 ] || { echo "plugins-bad Depends: no single $1 entry: '$got'"; exit 1; }
     printf '%s' "$got"
 }
-DEPS="$(dep 'libgstreamer1\.0-0'), $(dep 'libgstreamer-plugins-base1\.0-0'), $(dep 'libgstreamer-plugins-bad1\.0-0'), $(dep 'libonnxruntime[0-9.]+')"
+# plugins-bad pins its own library to its exact build ("= 1.28.10-3+b2"); this plugin only
+# links it, so any build of that upstream version or later will do -- an exact pin would
+# break the next image build the day sid rebuilds plugins-bad
+BAD="$(dep 'libgstreamer-plugins-bad1\.0-0' | sed -E 's/\(= ([0-9][0-9.]*)[^)]*\)/(>= \1)/')"
+DEPS="$(dep 'libgstreamer1\.0-0'), $(dep 'libgstreamer-plugins-base1\.0-0'), ${BAD}, $(dep 'libonnxruntime[0-9.]+')"
 # the onnxruntime package must be the one whose library the plugin links (its soname)
 SONAME="$(objdump -p "pkg/${GSTDIR}/libgstonnx.so" | awk '/NEEDED/ && /libonnxruntime/ {print $2}')"
 ORT="$(dep 'libonnxruntime[0-9.]+' | cut -d' ' -f1)"
